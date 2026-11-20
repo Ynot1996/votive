@@ -1,9 +1,13 @@
+import type { ChurchId } from '../shared/churches.ts';
 import type { CandleSize } from '../shared/layout.ts';
 import type { Candle, ClientMessage, ServerMessage, VisitState } from '../shared/protocol.ts';
+import { bell } from './audio.ts';
 import { createStore } from './store.ts';
 
 export interface NetState {
   connected: boolean;
+  /** The church this connection belongs to, once the server has welcomed us. */
+  church: ChurchId | null;
   state: VisitState;
   /** 1-based place in the queue while queued. */
   position: number;
@@ -19,8 +23,9 @@ export interface NetState {
   error: string | null;
 }
 
-export const net = createStore<NetState>({
+const initial: NetState = {
   connected: false,
+  church: null,
   state: 'outside',
   position: 0,
   inside: 0,
@@ -31,9 +36,13 @@ export const net = createStore<NetState>({
   admittedAt: null,
   lastLit: null,
   error: null,
-});
+};
+
+export const net = createStore<NetState>(initial);
 
 let socket: WebSocket | null = null;
+let wanted: ChurchId | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
 
 function send(msg: ClientMessage) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -43,6 +52,8 @@ export const enterCathedral = () => send({ t: 'enter' });
 export const leaveCathedral = () => send({ t: 'leave' });
 export const lightCandle = (standId: string, size: CandleSize, intention: string) =>
   send({ t: 'light', standId, size, intention });
+/** Tell the open connection who is signed in now. */
+export const sendAuth = (ticket: string | null) => send({ t: 'auth', ticket });
 
 export const serverNow = () => Date.now() + net.get().clockOffset;
 
@@ -51,6 +62,7 @@ function handle(msg: ServerMessage) {
   switch (msg.t) {
     case 'welcome':
       net.set({
+        church: msg.church,
         capacity: msg.capacity,
         clockOffset: msg.serverNow - Date.now(),
         candles: Object.fromEntries(msg.candles.map((c) => [c.id, c])),
@@ -70,6 +82,7 @@ function handle(msg: ServerMessage) {
       net.set({ candles: { ...s.candles, [msg.candle.id]: msg.candle } });
       return;
     case 'lit':
+      bell();
       net.set({ lastLit: msg.candle });
       return;
     case 'candleGone': {
@@ -83,16 +96,30 @@ function handle(msg: ServerMessage) {
   }
 }
 
-export function connect() {
-  if (socket) return;
+function open() {
+  if (!wanted) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const ws = new WebSocket(`${proto}://${location.host}/ws?church=${encodeURIComponent(wanted)}`);
   socket = ws;
   ws.onopen = () => net.set({ connected: true });
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   ws.onclose = () => {
+    // A socket we replaced on purpose (switching church) closes quietly.
+    if (socket !== ws) return;
     socket = null;
     net.set({ connected: false, state: 'outside', position: 0, admittedAt: null });
-    setTimeout(connect, 2000);
+    retry = setTimeout(open, 2000);
   };
+}
+
+/** Connect to a church's room, leaving whichever one we were in. */
+export function connect(church: ChurchId | null) {
+  if (church === wanted && (socket || !church)) return;
+  wanted = church;
+  if (retry) clearTimeout(retry);
+  const old = socket;
+  socket = null;
+  old?.close();
+  net.set({ ...initial, clockOffset: net.get().clockOffset });
+  open();
 }

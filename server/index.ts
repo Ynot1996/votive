@@ -1,133 +1,29 @@
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
-import { WebSocket, WebSocketServer } from 'ws';
-import { CANDLE_SIZES, STANDS, STAND_SLOTS } from '../shared/layout.ts';
-import type { Candle, ClientMessage, ServerMessage, VisitState } from '../shared/protocol.ts';
+import { WebSocketServer } from 'ws';
+import { CANDLE_SIZES } from '../shared/layout.ts';
+import { churchById, DEFAULT_CHURCH } from '../shared/churches.ts';
+import type { ClientMessage } from '../shared/protocol.ts';
+import { handleApi } from './api.ts';
+import { currentUser, redeemTicket } from './auth.ts';
+import { CAPACITY_OVERRIDE, DEV_LOGIN, PORT, ROOT } from './config.ts';
+import { paymentsEnabled } from './payments.ts';
+import {
+  allVisitors,
+  cleanIntention,
+  disconnect,
+  enter,
+  join as joinRoom,
+  leave,
+  placeCandle,
+  send,
+  sweepBurnedOut,
+  type Visitor,
+} from './rooms.ts';
 
-const PORT = Number(process.env.PORT ?? 8787);
-// How many visitors may be inside the cathedral at once; everyone else queues on the square.
-const CAPACITY = Math.max(1, Number(process.env.CAPACITY ?? 50));
 const LIGHT_COOLDOWN_MS = 10_000;
-const INTENTION_MAX = 120;
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const distDir = join(root, 'dist');
-mkdirSync(join(root, 'data'), { recursive: true });
-
-const db = new DatabaseSync(join(root, 'data', 'votive.db'));
-db.exec(`CREATE TABLE IF NOT EXISTS candles (
-  id TEXT PRIMARY KEY,
-  stand_id TEXT NOT NULL,
-  slot INTEGER NOT NULL,
-  size TEXT NOT NULL,
-  intention TEXT NOT NULL,
-  lit_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
-)`);
-db.exec('CREATE INDEX IF NOT EXISTS candles_expires ON candles (expires_at)');
-
-const insertCandle = db.prepare(
-  'INSERT INTO candles (id, stand_id, slot, size, intention, lit_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-);
-const selectBurning = db.prepare(
-  'SELECT id, stand_id AS standId, slot, size, intention, lit_at AS litAt, expires_at AS expiresAt FROM candles WHERE expires_at > ?',
-);
-const selectBurnedOut = db.prepare('SELECT id FROM candles WHERE expires_at <= ?');
-const deleteBurnedOut = db.prepare('DELETE FROM candles WHERE expires_at <= ?');
-
-function burningCandles(): Candle[] {
-  return selectBurning.all(Date.now()) as unknown as Candle[];
-}
-
-interface Visitor {
-  ws: WebSocket;
-  state: VisitState;
-  lastLightAt: number;
-  alive: boolean;
-}
-
-const visitors = new Map<WebSocket, Visitor>();
-const queue: Visitor[] = [];
-
-function insideCount(): number {
-  let n = 0;
-  for (const v of visitors.values()) if (v.state === 'inside') n++;
-  return n;
-}
-
-function send(ws: WebSocket, msg: ServerMessage) {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-}
-
-function broadcast(msg: ServerMessage) {
-  const data = JSON.stringify(msg);
-  for (const ws of visitors.keys()) if (ws.readyState === WebSocket.OPEN) ws.send(data);
-}
-
-function admitFromQueue() {
-  let inside = insideCount();
-  while (inside < CAPACITY && queue.length > 0) {
-    const v = queue.shift()!;
-    v.state = 'inside';
-    inside++;
-    send(v.ws, { t: 'status', state: 'inside' });
-  }
-}
-
-function publishOccupancy() {
-  broadcast({ t: 'occupancy', inside: insideCount(), capacity: CAPACITY, queued: queue.length });
-  queue.forEach((v, i) => send(v.ws, { t: 'status', state: 'queued', position: i + 1 }));
-}
-
-function leave(v: Visitor) {
-  if (v.state === 'queued') {
-    const i = queue.indexOf(v);
-    if (i >= 0) queue.splice(i, 1);
-  }
-  v.state = 'outside';
-  admitFromQueue();
-  publishOccupancy();
-}
-
-function light(v: Visitor, msg: Extract<ClientMessage, { t: 'light' }>) {
-  if (v.state !== 'inside') {
-    return send(v.ws, { t: 'error', message: 'You need to be inside the cathedral to light a candle.' });
-  }
-  const now = Date.now();
-  if (now - v.lastLightAt < LIGHT_COOLDOWN_MS) {
-    return send(v.ws, { t: 'error', message: 'Please take a moment before lighting another candle.' });
-  }
-  const spec = Object.hasOwn(CANDLE_SIZES, msg.size) ? CANDLE_SIZES[msg.size] : undefined;
-  const stand = STANDS.find((s) => s.id === msg.standId);
-  if (!spec || !stand) return send(v.ws, { t: 'error', message: 'That candle stand does not exist.' });
-
-  const taken = new Set(burningCandles().filter((c) => c.standId === stand.id).map((c) => c.slot));
-  const free: number[] = [];
-  for (let i = 0; i < STAND_SLOTS; i++) if (!taken.has(i)) free.push(i);
-  if (free.length === 0) {
-    return send(v.ws, { t: 'error', message: 'This stand is full. Try another chapel.' });
-  }
-
-  const intention =
-    typeof msg.intention === 'string' ? msg.intention.replace(/\s+/g, ' ').trim().slice(0, INTENTION_MAX) : '';
-  const candle: Candle = {
-    id: randomUUID(),
-    standId: stand.id,
-    slot: free[Math.floor(Math.random() * free.length)],
-    size: msg.size,
-    intention,
-    litAt: now,
-    expiresAt: now + spec.hours * 3_600_000,
-  };
-  insertCandle.run(candle.id, candle.standId, candle.slot, candle.size, candle.intention, candle.litAt, candle.expiresAt);
-  v.lastLightAt = now;
-  broadcast({ t: 'candle', candle });
-  send(v.ws, { t: 'lit', candle });
-}
+const distDir = join(ROOT, 'dist');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -138,8 +34,9 @@ const MIME: Record<string, string> = {
   '.json': 'application/json',
 };
 
-// Serves the production build; in development Vite serves the client and proxies /ws here.
-const server = http.createServer((req, res) => {
+// Serves /api, plus the production build; in development Vite serves the client and proxies /api and /ws here.
+const server = http.createServer(async (req, res) => {
+  if (await handleApi(req, res)) return;
   if (!existsSync(distDir)) {
     res.writeHead(404).end('No build found. Use `npm run dev`, or `npm run build` first.');
     return;
@@ -153,14 +50,40 @@ const server = http.createServer((req, res) => {
   res.end(readFileSync(file));
 });
 
+function light(v: Visitor, msg: Extract<ClientMessage, { t: 'light' }>) {
+  if (v.state !== 'inside') {
+    return send(v.ws, { t: 'error', message: 'You need to be inside to light a candle.' });
+  }
+  const spec = Object.hasOwn(CANDLE_SIZES, msg.size) ? CANDLE_SIZES[msg.size] : undefined;
+  if (!spec || !v.church.stands.some((s) => s.id === msg.standId)) {
+    return send(v.ws, { t: 'error', message: 'That candle stand does not exist.' });
+  }
+  if (spec.priceCents > 0) {
+    return send(v.ws, { t: 'error', message: `A ${spec.label.toLowerCase()} needs to be paid for first.` });
+  }
+  const now = Date.now();
+  if (now - v.lastLightAt < LIGHT_COOLDOWN_MS) {
+    return send(v.ws, { t: 'error', message: 'Please take a moment before lighting another candle.' });
+  }
+  const candle = placeCandle({
+    church: v.church,
+    standId: msg.standId,
+    size: msg.size,
+    intention: cleanIntention(msg.intention),
+    userId: v.userId,
+    purchaseId: null,
+  });
+  if (!candle) return send(v.ws, { t: 'error', message: 'This stand is full. Try another one.' });
+  v.lastLightAt = now;
+  send(v.ws, { t: 'lit', candle });
+}
+
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 
-wss.on('connection', (ws) => {
-  const v: Visitor = { ws, state: 'outside', lastLightAt: 0, alive: true };
-  visitors.set(ws, v);
-  send(ws, { t: 'welcome', serverNow: Date.now(), capacity: CAPACITY, candles: burningCandles() });
-  send(ws, { t: 'status', state: 'outside' });
-  publishOccupancy();
+wss.on('connection', (ws, req) => {
+  const church = churchById(new URL(req.url ?? '/', 'http://localhost').searchParams.get('church')) ?? churchById(DEFAULT_CHURCH)!;
+  const v: Visitor = { ws, church, state: 'outside', userId: currentUser(req)?.id ?? null, lastLightAt: 0, alive: true };
+  joinRoom(v);
 
   ws.on('pong', () => (v.alive = true));
   ws.on('message', (raw) => {
@@ -172,16 +95,7 @@ wss.on('connection', (ws) => {
     }
     switch (msg.t) {
       case 'enter':
-        if (v.state !== 'outside') return;
-        if (queue.length === 0 && insideCount() < CAPACITY) {
-          v.state = 'inside';
-          send(ws, { t: 'status', state: 'inside' });
-        } else {
-          v.state = 'queued';
-          queue.push(v);
-        }
-        publishOccupancy();
-        return;
+        return enter(v);
       case 'leave':
         if (v.state === 'outside') return;
         leave(v);
@@ -189,16 +103,17 @@ wss.on('connection', (ws) => {
         return;
       case 'light':
         return light(v, msg);
+      case 'auth':
+        v.userId = typeof msg.ticket === 'string' ? redeemTicket(msg.ticket) : null;
+        return;
     }
   });
-  ws.on('close', () => {
-    visitors.delete(ws);
-    leave(v);
-  });
+  ws.on('close', () => disconnect(v));
 });
 
+// Drop connections that stop answering pings, so they don't hold a place inside.
 setInterval(() => {
-  for (const v of visitors.values()) {
+  for (const v of allVisitors()) {
     if (!v.alive) {
       v.ws.terminate();
       continue;
@@ -208,14 +123,11 @@ setInterval(() => {
   }
 }, 30_000);
 
-setInterval(() => {
-  const now = Date.now();
-  const gone = selectBurnedOut.all(now) as unknown as { id: string }[];
-  if (gone.length === 0) return;
-  deleteBurnedOut.run(now);
-  for (const { id } of gone) broadcast({ t: 'candleGone', id });
-}, 30_000);
+setInterval(sweepBurnedOut, 30_000);
 
 server.listen(PORT, () => {
-  console.log(`Votive server on http://localhost:${PORT} (capacity ${CAPACITY})`);
+  console.log(`Votive server on http://localhost:${PORT}`);
+  if (CAPACITY_OVERRIDE) console.log(`  capacity overridden to ${CAPACITY_OVERRIDE} in every church`);
+  if (DEV_LOGIN) console.log('  dev sign-in is ON (local development only)');
+  if (!paymentsEnabled) console.log('  Stripe is not configured: paid candles are disabled');
 });

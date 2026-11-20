@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import type { Mesh, Object3D, Sprite } from 'three';
-import { CANDLE_SIZES, STANDS, STAND_ROWS, slotPosition, type Stand } from '../../shared/layout.ts';
+import { CANDLE_SIZES, STAND_ROWS, slotPosition, type Stand } from '../../shared/layout.ts';
 import type { Candle } from '../../shared/protocol.ts';
 import { net, serverNow } from '../net.ts';
 import { ui } from '../player.ts';
@@ -23,7 +23,7 @@ export function remaining(c: Candle, now: number) {
   return Math.min(1, Math.max(0, (c.expiresAt - now) / (c.expiresAt - c.litAt)));
 }
 
-export function Stands() {
+export function Stands({ stands }: { stands: Stand[] }) {
   const candles = useStore(net, (s) => s.candles);
   const now = useServerNow(5000);
   const byStand = useMemo(() => {
@@ -37,7 +37,7 @@ export function Stands() {
 
   return (
     <>
-      {STANDS.map((s) => (
+      {stands.map((s) => (
         <CandleStand key={s.id} stand={s} candles={byStand.get(s.id) ?? []} now={now} />
       ))}
     </>

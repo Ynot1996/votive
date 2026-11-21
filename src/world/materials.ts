@@ -1,5 +1,5 @@
 import { AdditiveBlending, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, SpriteMaterial } from 'three';
-import { glowTexture, planksTexture, tile } from './textures.ts';
+import { glowTexture, iconTexture, planksTexture, tile } from './textures.ts';
 
 /** Build something the first time it's asked for, so each church only makes the materials it uses. */
 export function once<T>(make: () => T): () => T {
@@ -16,6 +16,19 @@ export const iron = new MeshStandardMaterial({ color: '#2a2724', roughness: 0.5,
 export const gold = new MeshStandardMaterial({ color: '#d4aa4f', roughness: 0.28, metalness: 1, emissive: '#3a2808', emissiveIntensity: 0.6 });
 export const marble = new MeshStandardMaterial({ color: '#ece6da', roughness: 0.3 });
 export const iconPaint = new MeshStandardMaterial({ color: '#1f2c55', roughness: 0.8, emissive: '#1a1e33', emissiveIntensity: 0.4 });
+const icons = new Map<string, MeshStandardMaterial>();
+/** The painted icon above a candle stand; each stand gets its own, lit faintly so it reads in a dark chapel. */
+export function iconMaterial(standId: string) {
+  let m = icons.get(standId);
+  if (!m) {
+    let seed = 7;
+    for (const ch of standId) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+    const map = iconTexture(seed);
+    m = new MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.55, metalness: 0.2 });
+    icons.set(standId, m);
+  }
+  return m;
+}
 export const shadowRecess = new MeshStandardMaterial({ color: '#2b2621', roughness: 1 });
 
 export const wax = new MeshStandardMaterial({ color: '#f3ead8', roughness: 0.6, emissive: '#ffb46b', emissiveIntensity: 0.15 });

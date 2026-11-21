@@ -561,6 +561,147 @@ export function glowTexture() {
   return finish(c);
 }
 
+/**
+ * A painted icon in the Byzantine manner: a haloed figure in a coloured mantle on
+ * tooled gold, under a rounded arch. The seed picks the mantle and robe colours.
+ */
+export function iconTexture(seed: number) {
+  const W = 256;
+  const H = 384;
+  const [c, g] = canvas(W, H);
+  const rand = rng(seed);
+  const MANTLES = ['#1d3a8a', '#8e1b25', '#1f5e46', '#5a2a78', '#b0641c'];
+  const ROBES = ['#7a1520', '#203a7a', '#6b4a1c', '#2c2c5a'];
+  const mantle = MANTLES[Math.floor(rand() * MANTLES.length)];
+  const robe = ROBES[Math.floor(rand() * ROBES.length)];
+
+  // Dark ground around the arch, then gold leaf inside it.
+  g.fillStyle = '#2a1a10';
+  g.fillRect(0, 0, W, H);
+  const arch = () => {
+    g.beginPath();
+    g.moveTo(18, H - 14);
+    g.lineTo(18, 128);
+    g.arc(W / 2, 128, W / 2 - 18, Math.PI, 0);
+    g.lineTo(W - 18, H - 14);
+    g.closePath();
+  };
+  arch();
+  const leaf = g.createLinearGradient(0, 0, W, H);
+  leaf.addColorStop(0, '#f2d27a');
+  leaf.addColorStop(0.5, '#c99a3a');
+  leaf.addColorStop(1, '#e8c060');
+  g.fillStyle = leaf;
+  g.fill();
+  g.save();
+  arch();
+  g.clip();
+  blotches(g, W, H, 40, 'rgba(120, 80, 20, 0.12)', 30, seed + 1);
+
+  // Halo: a gold disc with tooled rings.
+  const hx = W / 2;
+  const hy = 118;
+  g.fillStyle = '#f6dc8c';
+  g.beginPath();
+  g.arc(hx, hy, 58, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = 'rgba(110, 70, 10, 0.7)';
+  g.lineWidth = 2;
+  for (const r of [58, 50]) {
+    g.beginPath();
+    g.arc(hx, hy, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  // Robe, then the mantle draped over the shoulders and head.
+  g.fillStyle = robe;
+  g.beginPath();
+  g.moveTo(hx - 34, 180);
+  g.quadraticCurveTo(hx, 168, hx + 34, 180);
+  g.lineTo(hx + 52, H);
+  g.lineTo(hx - 52, H);
+  g.closePath();
+  g.fill();
+  g.fillStyle = mantle;
+  g.beginPath();
+  g.moveTo(hx, 70);
+  g.bezierCurveTo(hx - 52, 72, hx - 54, 140, hx - 44, 176);
+  g.bezierCurveTo(hx - 92, 200, hx - 100, 300, hx - 104, H);
+  g.lineTo(hx - 30, H);
+  g.bezierCurveTo(hx - 34, 290, hx - 20, 230, hx - 8, 200);
+  g.lineTo(hx + 8, 200);
+  g.bezierCurveTo(hx + 20, 230, hx + 34, 290, hx + 30, H);
+  g.lineTo(hx + 104, H);
+  g.bezierCurveTo(hx + 100, 300, hx + 92, 200, hx + 44, 176);
+  g.bezierCurveTo(hx + 54, 140, hx + 52, 72, hx, 70);
+  g.closePath();
+  g.fill();
+  // Gold trim and folds on the mantle.
+  g.strokeStyle = '#e6be5a';
+  g.lineWidth = 3;
+  g.stroke();
+  g.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+  g.lineWidth = 2;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.moveTo(hx + s * (40 + i * 14), 210 + i * 10);
+      g.quadraticCurveTo(hx + s * (56 + i * 14), 290, hx + s * (58 + i * 14), H);
+      g.stroke();
+    }
+  }
+  // Three stars on the mantle: brow and shoulders.
+  g.fillStyle = '#f4d47a';
+  for (const [sx, sy] of [[hx, 82], [hx - 40, 196], [hx + 40, 196]]) {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const r = i % 2 ? 2.5 : 6;
+      g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+    }
+    g.fill();
+  }
+
+  // Face: an oval with soft shading and simple features.
+  const face = g.createRadialGradient(hx - 6, 116, 4, hx, 122, 34);
+  face.addColorStop(0, '#e2b48a');
+  face.addColorStop(1, '#a8714a');
+  g.fillStyle = face;
+  g.beginPath();
+  g.ellipse(hx, 124, 25, 33, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#4a2a18';
+  g.lineWidth = 2;
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.ellipse(hx + s * 10, 118, 5, 2.5, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(hx + s * 4, 109);
+    g.quadraticCurveTo(hx + s * 11, 105, hx + s * 17, 110);
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(hx, 118);
+  g.lineTo(hx - 2, 134);
+  g.lineTo(hx + 3, 135);
+  g.stroke();
+  g.strokeStyle = '#7a3020';
+  g.beginPath();
+  g.moveTo(hx - 6, 144);
+  g.quadraticCurveTo(hx, 146, hx + 6, 144);
+  g.stroke();
+  g.restore();
+
+  // Inner border along the arch, then age.
+  arch();
+  g.strokeStyle = '#7a2418';
+  g.lineWidth = 5;
+  g.stroke();
+  grain(g, W, H, 18, seed + 2);
+  return finish(c);
+}
+
 /** A beam of light: bright where it enters (top), fading toward the floor, soft at the edges. */
 export function shaftTexture() {
   const W = 64;

@@ -7,9 +7,11 @@ import { goTo } from '../nav.ts';
 import { enterCathedral, leaveCathedral, lightCandle, net, serverNow } from '../net.ts';
 import { isTouch, player, teleport, ui } from '../player.ts';
 import { useStore } from '../store.ts';
+import { cafeById } from '../town/cafes.ts';
 import { remaining } from '../world/Stands.tsx';
 import { AccountButton, AccountPanels } from './Account.tsx';
 import { CheckoutDialog, startCheckout } from './Checkout.tsx';
+import { CookingDialog } from './Cooking.tsx';
 import { formatDuration } from './format.ts';
 import { TouchControls } from './TouchControls.tsx';
 
@@ -28,6 +30,7 @@ export function Hud({ world }: { world: ChurchWorld }) {
       {isTouch && <TouchControls />}
       <AccountPanels />
       <CheckoutDialog />
+      <CookingDialog />
     </div>
   );
 }
@@ -84,17 +87,20 @@ function useAdmitCountdown() {
 
 function StatusBar({ world }: { world: ChurchWorld }) {
   const { connected, state, position } = useStore(net, (s) => s);
-  const { zone, seat, nearStandId } = useStore(player, (s) => s);
+  const { zone, seat, nearStandId, nearSpotId } = useStore(player, (s) => s);
   const countdown = useAdmitCountdown();
   if (!connected) return null;
-  const name = world.info.name;
+  // In the town, the place you walk into is its chapel.
+  const isTown = Boolean(world.spots);
+  const name = isTown ? 'the chapel' : world.info.name;
+  const cafe = cafeById(nearSpotId);
 
   let body: ReactNode;
   if (state === 'queued') {
     body = (
       <>
         <p>
-          You are <strong>#{position}</strong> in line. {name} is full; please wait outside.
+          You are <strong>#{position}</strong> in line. {name[0].toUpperCase() + name.slice(1)} is full; please wait outside.
         </p>
         <button className="ghost" onClick={leaveCathedral}>
           Leave the queue
@@ -103,6 +109,12 @@ function StatusBar({ world }: { world: ChurchWorld }) {
     );
   } else if (state === 'inside' && zone !== 'inside') {
     body = <p>The doors are open for you. Walk through ({Math.max(0, countdown)}s).</p>;
+  } else if (state === 'outside' && cafe) {
+    body = (
+      <button className="primary" onClick={() => ui.set({ cafeId: cafe.id })}>
+        Cook at {cafe.name}
+      </button>
+    );
   } else if (state === 'outside' && zone === 'portal') {
     body = (
       <button className="primary" onClick={enterCathedral}>
@@ -110,7 +122,7 @@ function StatusBar({ world }: { world: ChurchWorld }) {
       </button>
     );
   } else if (state === 'outside') {
-    body = <p>Walk up to the door of {name}.</p>;
+    body = isTown ? <p>Visit a café counter to cook, or walk up the street to the chapel.</p> : <p>Walk up to the door of {name}.</p>;
   } else if (seat) {
     body = <p>You are seated. Move to stand up.</p>;
   } else if (nearStandId) {

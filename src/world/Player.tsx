@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { EYE_HEIGHT } from '../../shared/layout.ts';
 import { footstep, setInside } from '../audio.ts';
 import type { ChurchWorld } from '../churches/types.ts';
-import { leaveCathedral, net } from '../net.ts';
+import { leaveCathedral, net, sendMove } from '../net.ts';
 import { isTouch, player, playerPos, stick, teleport, type Zone } from '../player.ts';
 import { PORTAL_OUTER_Z, walkable } from './collision.ts';
 
@@ -12,6 +12,10 @@ const RUN = 6.5;
 const TURN = 1.8;
 const SEATED_EYE = 1.2;
 const STAND_REACH = 3.5;
+const SPOT_REACH = 3;
+/** How often to tell the server where we are while moving, and at most how long to stay quiet when still. */
+const SEND_EVERY = 0.15;
+const HEARTBEAT = 2;
 const STRIDE = 0.75;
 /** Radians per pixel dragged; fingers cover less ground than a mouse. */
 const LOOK_SPEED = isTouch ? 0.006 : 0.0045;
@@ -32,13 +36,14 @@ export function Player({ world }: { world: ChurchWorld }) {
   const keys = useRef(new Set<string>());
   const look = useRef({ yaw: Math.PI, pitch: 0.08 });
   const walked = useRef(0);
+  const sent = useRef({ x: NaN, z: NaN, yaw: NaN, seated: false, wait: 0, since: 0 });
 
   useEffect(() => {
     playerPos.x = world.spawn.x;
     playerPos.z = world.spawn.z;
     camera.position.set(world.spawn.x, EYE_HEIGHT, world.spawn.z);
     look.current = { yaw: Math.PI, pitch: 0.08 };
-    player.set({ zone: 'square', seat: null, nearStandId: null });
+    player.set({ zone: 'square', seat: null, nearStandId: null, nearSpotId: null });
   }, [camera, world]);
 
   useEffect(() => {
@@ -172,6 +177,25 @@ export function Player({ world }: { world: ChurchWorld }) {
       }
     }
     if (near !== p.nearStandId) player.set({ nearStandId: near });
+
+    let spot: string | null = null;
+    if (zone !== 'inside') {
+      for (const s of world.spots ?? []) {
+        if (Math.hypot(s.x - playerPos.x, s.z - playerPos.z) < SPOT_REACH) spot = s.id;
+      }
+    }
+    if (spot !== p.nearSpotId) player.set({ nearSpotId: spot });
+
+    // Share our position: a few times a second while moving, and now and then when still.
+    const sv = sent.current;
+    const seated = player.get().seat !== null;
+    sv.wait -= dt;
+    sv.since += dt;
+    const moved = playerPos.x !== sv.x || playerPos.z !== sv.z || Math.abs(l.yaw - sv.yaw) > 0.02 || seated !== sv.seated;
+    if (n.connected && sv.wait <= 0 && (moved || sv.since > HEARTBEAT)) {
+      sendMove(playerPos.x, playerPos.z, l.yaw, seated);
+      Object.assign(sv, { x: playerPos.x, z: playerPos.z, yaw: l.yaw, seated, wait: SEND_EVERY, since: 0 });
+    }
   });
 
   return null;

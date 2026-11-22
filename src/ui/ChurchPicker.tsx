@@ -5,6 +5,15 @@ import { AccountButton, AccountPanels } from './Account.tsx';
 
 /** Simple silhouettes so each card shows the building's shape at a glance. */
 const SILHOUETTES: Record<ChurchId, ReactNode> = {
+  town: (
+    <>
+      <path d="M6 80V50h22v30zM92 80V50h22v30z" />
+      <path d="M44 80V48l16-14 16 14v32z" />
+      <path d="M57 36V26h6v10z" />
+      <path d="M6 50l11-8 11 8zM92 50l11-8 11 8z" />
+      <path d="M56 80V70q4-6 8 0v10z" className="door" />
+    </>
+  ),
   'notre-dame': (
     <>
       <path d="M12 80V22h24v14h48V22h24v58z" />

@@ -6,9 +6,9 @@ import type { ChurchWorld } from '../churches/types.ts';
 import { net } from '../net.ts';
 import { player } from '../player.ts';
 import { useStore } from '../store.ts';
+import { Avatars } from './Avatars.tsx';
 import { LightShafts } from './Furniture.tsx';
 import { Grounds } from './Grounds.tsx';
-import { People } from './People.tsx';
 import { Player } from './Player.tsx';
 import { Stands } from './Stands.tsx';
 
@@ -51,7 +51,7 @@ export function Scene({ world }: { world: ChurchWorld }) {
       <Building doorsOpen={doorsOpen} />
       <LightShafts shafts={world.shafts} visible={inside} />
       <Stands stands={world.info.stands} />
-      <People world={world} />
+      <Avatars />
       <Player world={world} />
     </>
   );

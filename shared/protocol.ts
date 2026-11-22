@@ -28,10 +28,23 @@ export type ClientMessage =
   /** Free candles only; paid sizes go through Stripe checkout over HTTP. */
   | { t: 'light'; standId: string; size: CandleSize; intention: string }
   /** Re-link this connection to whoever is signed in now (null after signing out). */
-  | { t: 'auth'; ticket: string | null };
+  | { t: 'auth'; ticket: string | null }
+  /** Where I am, sent a few times a second while moving. */
+  | { t: 'move'; x: number; z: number; yaw: number; seated: boolean };
+
+/** Another visitor as everyone else sees them. */
+export interface PlayerPos {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  seated: boolean;
+}
 
 export type ServerMessage =
-  | { t: 'welcome'; church: ChurchId; serverNow: number; capacity: number; candles: Candle[] }
+  | { t: 'welcome'; church: ChurchId; you: string; serverNow: number; capacity: number; candles: Candle[] }
+  /** Everyone in the same place, a few times a second. */
+  | { t: 'players'; players: PlayerPos[] }
   | { t: 'occupancy'; inside: number; capacity: number; queued: number }
   | { t: 'status'; state: VisitState; position?: number }
   | { t: 'candle'; candle: Candle }

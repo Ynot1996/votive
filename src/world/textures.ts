@@ -702,6 +702,42 @@ export function iconTexture(seed: number) {
   return finish(c);
 }
 
+/** Awning canvas: vertical stripes in two colours with a scalloped hem. */
+export function stripeTexture(a: string, b: string) {
+  const [c, g] = canvas(256, 128);
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = i % 2 ? b : a;
+    g.fillRect(i * 32, 0, 32, 128);
+  }
+  // Soft shading toward the hem, as if the fabric curves down.
+  const shade = g.createLinearGradient(0, 0, 0, 128);
+  shade.addColorStop(0, 'rgba(255,255,255,0.12)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.18)');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, 256, 128);
+  return finish(c);
+}
+
+/** A painted shop sign: the name in a serif face, on a coloured board with a thin border. */
+export function signTexture(text: string, board: string, ink: string) {
+  const [c, g] = canvas(512, 112);
+  g.fillStyle = board;
+  g.fillRect(0, 0, 512, 112);
+  g.strokeStyle = ink;
+  g.lineWidth = 4;
+  g.strokeRect(10, 10, 492, 92);
+  g.fillStyle = ink;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = 58;
+  do {
+    g.font = `600 ${size}px "Cormorant Garamond", Georgia, serif`;
+    size -= 2;
+  } while (g.measureText(text).width > 450 && size > 20);
+  g.fillText(text, 256, 60);
+  return finish(c);
+}
+
 /** A beam of light: bright where it enters (top), fading toward the floor, soft at the edges. */
 export function shaftTexture() {
   const W = 64;

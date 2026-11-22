@@ -1,17 +1,24 @@
-import { churchById, type ChurchId } from '../shared/churches.ts';
+import { churchById, DEFAULT_CHURCH, type ChurchId } from '../shared/churches.ts';
 import { createStore } from './store.ts';
 
-// The chosen church lives in the URL (?church=village), so links can be shared
-// and the browser's back button returns to the picker.
+// The chosen place lives in the URL (?church=village), so links can be shared
+// and the back button works. With no choice you land in the town; ?places
+// shows the list of everywhere you can go.
 
-const fromUrl = (): ChurchId | null => churchById(new URLSearchParams(location.search).get('church'))?.id ?? null;
+function fromUrl(): ChurchId | null {
+  const params = new URLSearchParams(location.search);
+  if (params.has('places')) return null;
+  return churchById(params.get('church'))?.id ?? DEFAULT_CHURCH;
+}
 
 export const nav = createStore<{ church: ChurchId | null }>({ church: fromUrl() });
 
 export function goTo(church: ChurchId | null) {
   const url = new URL(location.href);
+  url.searchParams.delete('church');
+  url.searchParams.delete('places');
   if (church) url.searchParams.set('church', church);
-  else url.searchParams.delete('church');
+  else url.searchParams.set('places', '');
   history.pushState(null, '', url);
   nav.set({ church });
 }

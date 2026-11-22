@@ -663,6 +663,86 @@ button.apple {
   }
 }
 
+/* Café counter: recipes and step-by-step cooking. */
+.cooking h2 {
+  margin-bottom: 10px;
+}
+
+.skill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  font-size: 13px;
+}
+
+.skill-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(244, 237, 225, 0.12);
+  overflow: hidden;
+}
+
+.skill-fill {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transition: width 0.4s ease;
+}
+
+.recipes,
+.choices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.recipe {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  text-align: left;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+}
+
+.recipe-icon {
+  grid-row: span 2;
+  font-size: 26px;
+  align-self: center;
+}
+
+.choice {
+  text-align: left;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+}
+
+.choice.correct {
+  border-color: #8cc59a;
+  background: rgba(140, 197, 154, 0.18);
+}
+
+.choice.wrong {
+  border-color: var(--warn);
+  opacity: 0.6;
+}
+
+.tip {
+  color: #bfe3c8;
+}
+
+.dish {
+  font-size: 56px;
+  margin: 8px 0;
+  text-align: center;
+}
+
 /* On-screen joystick for touch screens. */
 .joystick {
   position: absolute;

@@ -1,12 +1,17 @@
 import { WebSocket } from 'ws';
 import { CHURCHES, type ChurchId, type ChurchInfo } from '../shared/churches.ts';
 import { CANDLE_SIZES, STAND_SLOTS, type CandleSize } from '../shared/layout.ts';
-import type { Candle, ServerMessage, VisitState } from '../shared/protocol.ts';
+import type { Candle, PlayerPos, ServerMessage, VisitState } from '../shared/protocol.ts';
 import { CAPACITY_OVERRIDE } from './config.ts';
 import { candles } from './db.ts';
 
 export interface Visitor {
+  /** Public id other players see; not tied to the account. */
+  id: string;
   ws: WebSocket;
+  /** Last reported position, or null until the client has sent one. */
+  pos: Omit<PlayerPos, 'id'> | null;
+  lastMoveAt: number;
   church: ChurchInfo;
   state: VisitState;
   userId: string | null;
@@ -75,6 +80,7 @@ export function join(v: Visitor) {
   send(v.ws, {
     t: 'welcome',
     church: v.church.id,
+    you: v.id,
     serverNow: Date.now(),
     capacity: capacityOf(v.church),
     candles: candles.burning(v.church.id),
@@ -163,4 +169,14 @@ export function sweepBurnedOut() {
     if (rooms.has(church)) broadcast(church, { t: 'candleGone', id });
   }
   lastSweep = now;
+}
+
+/** Send each room everyone's position. Clients drop their own entry. */
+export function publishPositions() {
+  for (const [church, r] of rooms) {
+    if (r.visitors.size < 2) continue;
+    const players: PlayerPos[] = [];
+    for (const v of r.visitors) if (v.pos) players.push({ id: v.id, ...v.pos });
+    broadcast(church, { t: 'players', players });
+  }
 }

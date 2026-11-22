@@ -1,6 +1,6 @@
 import type { ChurchId } from '../shared/churches.ts';
 import type { CandleSize } from '../shared/layout.ts';
-import type { Candle, ClientMessage, ServerMessage, VisitState } from '../shared/protocol.ts';
+import type { Candle, ClientMessage, PlayerPos, ServerMessage, VisitState } from '../shared/protocol.ts';
 import { bell } from './audio.ts';
 import { createStore } from './store.ts';
 
@@ -15,6 +15,10 @@ export interface NetState {
   capacity: number;
   queued: number;
   candles: Record<string, Candle>;
+  /** My public id, so I can leave myself out of the player list. */
+  you: string | null;
+  /** Everyone else here, as of the last update. */
+  players: PlayerPos[];
   /** Add to Date.now() to get server time; candle timestamps are server time. */
   clockOffset: number;
   /** Local time we were let in, used to give the slot back if we never walk in. */
@@ -32,6 +36,8 @@ const initial: NetState = {
   capacity: 0,
   queued: 0,
   candles: {},
+  you: null,
+  players: [],
   clockOffset: 0,
   admittedAt: null,
   lastLit: null,
@@ -52,6 +58,7 @@ export const enterCathedral = () => send({ t: 'enter' });
 export const leaveCathedral = () => send({ t: 'leave' });
 export const lightCandle = (standId: string, size: CandleSize, intention: string) =>
   send({ t: 'light', standId, size, intention });
+export const sendMove = (x: number, z: number, yaw: number, seated: boolean) => send({ t: 'move', x, z, yaw, seated });
 /** Tell the open connection who is signed in now. */
 export const sendAuth = (ticket: string | null) => send({ t: 'auth', ticket });
 
@@ -63,10 +70,14 @@ function handle(msg: ServerMessage) {
     case 'welcome':
       net.set({
         church: msg.church,
+        you: msg.you,
         capacity: msg.capacity,
         clockOffset: msg.serverNow - Date.now(),
         candles: Object.fromEntries(msg.candles.map((c) => [c.id, c])),
       });
+      return;
+    case 'players':
+      net.set({ players: msg.players.filter((p) => p.id !== s.you) });
       return;
     case 'occupancy':
       net.set({ inside: msg.inside, capacity: msg.capacity, queued: msg.queued });
@@ -107,7 +118,7 @@ function open() {
     // A socket we replaced on purpose (switching church) closes quietly.
     if (socket !== ws) return;
     socket = null;
-    net.set({ connected: false, state: 'outside', position: 0, admittedAt: null });
+    net.set({ connected: false, state: 'outside', position: 0, admittedAt: null, players: [] });
     retry = setTimeout(open, 2000);
   };
 }

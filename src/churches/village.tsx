@@ -39,7 +39,8 @@ const mats = once(() => {
   };
 });
 
-function Chapel({ doorsOpen }: { doorsOpen: boolean }) {
+/** The chapel itself. `path` lays the gravel walk up to its door, for when it stands alone in a field. */
+export function Chapel({ doorsOpen, path: withPath = true }: { doorsOpen: boolean; path?: boolean }) {
   const m = mats();
   const front = useMemo(() => wall(-HW - T, HW + T, H, 1, [{ at: 0, halfWidth: 1, spring: 1.8, kind: 'round' }], gable(HW + T)), []);
   const side = useMemo(() => wall(0, L + 0.6, H, T, WINDOW_Z.map((at) => ({ at, ...WINDOW }))), []);
@@ -61,7 +62,7 @@ function Chapel({ doorsOpen }: { doorsOpen: boolean }) {
   return (
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, (APSE_Z + APSE_R) / 2]} geometry={floor} material={m.floor} />
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.012, -21]} geometry={path} material={m.gravel} />
+      {withPath && <mesh rotation-x={-Math.PI / 2} position={[0, 0.012, -21]} geometry={path} material={m.gravel} />}
 
       {/* West wall with its round-arched door, and a bellcote on the gable */}
       <mesh geometry={front} position-z={-1} material={m.stone} />

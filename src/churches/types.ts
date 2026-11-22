@@ -58,5 +58,7 @@ export interface ChurchWorld {
     fogInside: number;
   };
   shafts: Shaft[];
+  /** Places outside you can use when standing close, such as café counters. */
+  spots?: { id: string; x: number; z: number }[];
   sound: { reverbSeconds: number; music: 'organ' | 'chant' | 'none' };
 }

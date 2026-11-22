@@ -17,12 +17,17 @@ import {
   join as joinRoom,
   leave,
   placeCandle,
+  publishPositions,
   send,
   sweepBurnedOut,
   type Visitor,
 } from './rooms.ts';
 
 const LIGHT_COOLDOWN_MS = 10_000;
+const MOVE_INTERVAL_MS = 50;
+const POSITIONS_EVERY_MS = 150;
+/** Positions are only accepted within this distance of the origin, in metres. */
+const WORLD_LIMIT = 500;
 const distDir = join(ROOT, 'dist');
 
 const MIME: Record<string, string> = {
@@ -82,7 +87,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 
 wss.on('connection', (ws, req) => {
   const church = churchById(new URL(req.url ?? '/', 'http://localhost').searchParams.get('church')) ?? churchById(DEFAULT_CHURCH)!;
-  const v: Visitor = { ws, church, state: 'outside', userId: currentUser(req)?.id ?? null, lastLightAt: 0, alive: true };
+  const v: Visitor = { id: crypto.randomUUID().slice(0, 8), ws, church, pos: null, lastMoveAt: 0, state: 'outside', userId: currentUser(req)?.id ?? null, lastLightAt: 0, alive: true };
   joinRoom(v);
 
   ws.on('pong', () => (v.alive = true));
@@ -103,6 +108,15 @@ wss.on('connection', (ws, req) => {
         return;
       case 'light':
         return light(v, msg);
+      case 'move': {
+        const now = Date.now();
+        if (now - v.lastMoveAt < MOVE_INTERVAL_MS) return;
+        const ok = [msg.x, msg.z, msg.yaw].every((n) => typeof n === 'number' && Number.isFinite(n));
+        if (!ok || Math.abs(msg.x) > WORLD_LIMIT || Math.abs(msg.z) > WORLD_LIMIT) return;
+        v.lastMoveAt = now;
+        v.pos = { x: msg.x, z: msg.z, yaw: msg.yaw, seated: msg.seated === true };
+        return;
+      }
       case 'auth':
         v.userId = typeof msg.ticket === 'string' ? redeemTicket(msg.ticket) : null;
         return;
@@ -124,6 +138,7 @@ setInterval(() => {
 }, 30_000);
 
 setInterval(sweepBurnedOut, 30_000);
+setInterval(publishPositions, POSITIONS_EVERY_MS);
 
 server.listen(PORT, () => {
   console.log(`Votive server on http://localhost:${PORT}`);

@@ -3,7 +3,7 @@
 
 import type { Stand } from './layout.ts';
 
-export type ChurchId = 'notre-dame' | 'village' | 'byzantine' | 'baroque' | 'concrete';
+export type ChurchId = 'town' | 'notre-dame' | 'village' | 'byzantine' | 'baroque' | 'concrete';
 
 export interface ChurchInfo {
   id: ChurchId;
@@ -21,6 +21,17 @@ const LEFT = Math.PI / 2;
 const RIGHT = -Math.PI / 2;
 
 export const CHURCHES: ChurchInfo[] = [
+  {
+    id: 'town',
+    name: 'Votive Town',
+    place: 'A café town',
+    style: 'Cafés, cooking and a little chapel',
+    blurb: 'Stroll a square of cafés, learn real recipes at the counters, and light a candle in the chapel at the top of the street.',
+    capacity: 12,
+    door: { halfWidth: 1, height: 2.8 },
+    // Same chapel as Saint-Martin, so the same stand.
+    stands: [{ id: 'mary', name: 'Altar of Our Lady', x: -2.3, z: 15.5, rotY: LEFT }],
+  },
   {
     id: 'notre-dame',
     name: 'Notre-Dame',
@@ -90,7 +101,7 @@ export const CHURCHES: ChurchInfo[] = [
   },
 ];
 
-export const DEFAULT_CHURCH: ChurchId = 'notre-dame';
+export const DEFAULT_CHURCH: ChurchId = 'town';
 
 export function churchById(id: unknown): ChurchInfo | undefined {
   return CHURCHES.find((c) => c.id === id);

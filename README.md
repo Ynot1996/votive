@@ -1,6 +1,17 @@
 # Votive
 
-Walk into a church in your browser and light a candle. Choose from five: Notre-Dame de Paris at real scale, a Romanesque village chapel, a Byzantine domed basilica, a Roman Baroque church, and a modern concrete chapel. Each has a limited number of places inside; when it's full, visitors queue at the door. Candles burn down in real time and can't be relit.
+A cozy online town you explore with other people, in the browser and on phones. You land on **Votive Town**: a high street of cafés where you learn real recipes at the counters, with a small chapel at the top of the street where you can light a candle. Everyone else who is there walks around as an avatar.
+
+The candle-lighting churches are still here too: tap **Votive** in the top bar to see every place, including Notre-Dame de Paris at real scale, a Romanesque village chapel, a Byzantine domed basilica, a Roman Baroque church, and a modern concrete chapel. Each has a limited number of places inside; when it's full, visitors queue at the door. Candles burn down in real time and can't be relit.
+
+## Votive Town
+
+- **Cafés:** Le Petit Croissant (Parisian bakery), Matcha House (Kyoto tea room), Hygge Coffee (Nordic) and Rosé Pâtisserie. Walk up to a café's counter and tap **Cook at …**.
+- **Cooking:** each recipe is five real decisions, such as how hot to steam milk or how to proof croissants. A right answer shows a short tip explaining why. Finished dishes earn experience toward a cooking level; mistakes earn less. Recipes: café latte, pour-over, matcha latte, butter croissant, madeleines, Swedish cinnamon buns.
+- **Other players:** positions are shared a few times a second and drawn as small rounded avatars.
+- **The chapel:** the same chapel as Saint-Martin, with its queue and candle stand.
+
+Cooking progress is saved in the browser for now, not to the account.
 
 ## Run
 
@@ -36,14 +47,15 @@ The candle also lights without the webhook: the browser confirms the payment wit
 - `shared/`: code both sides use. `churches.ts` lists each church's capacity and candle stands; `layout.ts` has candle sizes and prices; `protocol.ts` has every WebSocket message and API type.
 - `server/`
   - `index.ts`: HTTP server and WebSocket wiring.
-  - `rooms.ts`: per-church capacity, the first-come-first-served queue, and placing candles.
+  - `rooms.ts`: per-place capacity, the first-come-first-served queue, players' positions, and placing candles.
   - `auth.ts`: verifies Google and Apple ID tokens and keeps sessions in an HttpOnly cookie (hashed in the database).
   - `payments.ts`: Stripe Checkout (embedded), confirmation and webhook. Prices come from the server, never the browser; fulfilment is idempotent.
   - `api.ts`: the `/api` routes. `db.ts`: SQLite tables (`data/votive.db`).
-- `src/churches/`: one file per church: its 3D building, grounds, collision, lighting, light shafts and sound. They all implement `ChurchWorld` (`types.ts`).
-- `src/world/`: what every church shares: the scene, the first-person walker, collision, pews, candle stands, light shafts with dust, procedural textures.
+- `src/churches/`: one file per place: its 3D building, grounds, collision, lighting, light shafts and sound. They all implement `ChurchWorld` (`types.ts`). `town.tsx` is the café town, built around the village chapel.
+- `src/town/`: the town's street and cafés (`Town.tsx`, `cafes.ts`) and the recipes (`recipes.ts`). `src/cooking.ts` keeps the cooking level.
+- `src/world/`: what every place shares: the scene, the first-person walker (keyboard, or the on-screen joystick on phones), other players' avatars, collision, pews, candle stands, light shafts with dust, procedural textures.
 - `src/audio.ts`: all sound is synthesised with the Web Audio API: reverb sized to each church, footsteps, organ or chant, and a bell when your candle lights.
-- `src/ui/`: the church picker, HUD, sign-in, "My candles", and the checkout dialog.
+- `src/ui/`: the place list (`?places`), HUD, cooking dialog, touch joystick, sign-in, "My candles", and the checkout dialog.
 
 Inside, the server holds your place. Walk back out through the door and it goes to the next person in line. If you're let in but don't walk through within 90 seconds, your place is given up.
 
@@ -60,9 +72,12 @@ In development, `window.votive` in the browser console exposes the stores, for e
 ```js
 votive.teleport.to = { x: 0, z: 10 }           // jump somewhere
 votive.ui.set({ standId: 'anne' })             // open a stand's dialog
+votive.ui.set({ cafeId: 'matcha' })            // open a café counter (stand next to it first)
 votive.net.get()                               // connection, queue and candle state
 ```
 
 ## Not built yet
 
-Mobile touch controls and the iOS/Android apps (planned with Capacitor; app stores require their own in-app purchase for digital items), other visitors' live positions, moderation of intentions.
+- **Town:** going inside the cafés, raising a dog, decorating, photos, names and chat over avatars, cooking progress saved to the account.
+- **Meeting people:** invite-only sign-up (women invite men they vouch for, with ID or selfie checks), a daily match from in-game habits, mutual step-by-step reveal of profile details, private kindness ratings and reports, a chat filter, and real-life date safety tools.
+- **Everywhere:** moderation of candle intentions, and the iOS/Android apps (planned with Capacitor; app stores require their own in-app purchase for digital items).

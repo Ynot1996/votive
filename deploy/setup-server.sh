@@ -24,9 +24,11 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo 
 sudo apt-get update -y
 sudo apt-get install -y caddy
 
-# Oracle's Ubuntu images block everything but SSH in iptables, on top of the cloud firewall.
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+# Oracle's Ubuntu images block everything but SSH in iptables, on top of the
+# cloud firewall. Open the web ports just above the catch-all REJECT rule.
+REJECT_AT=$(sudo iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+sudo iptables -I INPUT "${REJECT_AT:-1}" -m state --state NEW -p tcp --dport 443 -j ACCEPT
+sudo iptables -I INPUT "${REJECT_AT:-1}" -m state --state NEW -p tcp --dport 80 -j ACCEPT
 sudo netfilter-persistent save
 
 sudo mkdir -p "$APP_DIR"

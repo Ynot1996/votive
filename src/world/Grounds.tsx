@@ -35,7 +35,7 @@ export function Grounds({ world }: { world: ChurchWorld }) {
       {g.trees.map((t, i) => (
         <Tree key={i} {...t} />
       ))}
-      <QueueBarriers />
+      {g.queue !== false && <QueueBarriers />}
     </group>
   );
 }

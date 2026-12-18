@@ -1,5 +1,6 @@
-// The cafés along the town's high street. Each faces the street; `side` says
-// which side it stands on (-1 west, 1 east) and `z` is the middle of its front.
+// The cafés along the town's high street, which runs south from the plaza in
+// front of the chapel. Each faces the street; `side` says which side it stands
+// on (-1 west, 1 east) and `z` is the middle of its front.
 
 export interface Cafe {
   id: string;
@@ -27,7 +28,7 @@ export const CAFES: Cafe[] = [
     name: 'Le Petit Croissant',
     vibe: 'Parisian bakery',
     side: -1,
-    z: -14,
+    z: -24,
     wall: '#efe2c8',
     trim: '#24345a',
     awning: ['#24345a', '#f4efe6'],
@@ -38,7 +39,7 @@ export const CAFES: Cafe[] = [
     name: 'Matcha House',
     vibe: 'Kyoto tea room',
     side: 1,
-    z: -14,
+    z: -24,
     wall: '#d9c7a4',
     trim: '#3c5a3a',
     awning: ['#3c5a3a', '#e8e0cc'],
@@ -49,7 +50,7 @@ export const CAFES: Cafe[] = [
     name: 'Hygge Coffee',
     vibe: 'Nordic coffee bar',
     side: -1,
-    z: -34,
+    z: -44,
     wall: '#f2f1ec',
     trim: '#7a5a3a',
     awning: ['#7a5a3a', '#f2f1ec'],
@@ -60,7 +61,7 @@ export const CAFES: Cafe[] = [
     name: 'Rosé Pâtisserie',
     vibe: 'Pink pâtisserie',
     side: 1,
-    z: -34,
+    z: -44,
     wall: '#f3d6d8',
     trim: '#b0476a',
     awning: ['#b0476a', '#fff3f4'],

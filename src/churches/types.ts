@@ -40,6 +40,8 @@ export interface ChurchWorld {
     surround: string;
     trees: { kind: 'plane' | 'cypress' | 'oak'; x: number; z: number }[];
     obstacles?: (Circle | Box)[];
+    /** Rope barriers for the queue at the door; on unless set to false. */
+    queue?: boolean;
   };
   interior: {
     /** True if (x, z) is inside the walls; checked only past the doorway. */

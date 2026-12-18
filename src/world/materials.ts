@@ -1,17 +1,35 @@
 import { AdditiveBlending, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, SpriteMaterial } from 'three';
-import { glowTexture, lancetTexture, roseTexture } from './textures.ts';
+import { glowTexture, iconTexture, planksTexture, tile } from './textures.ts';
 
-export const stoneOuter = new MeshStandardMaterial({ color: '#c8bca6', roughness: 0.95 });
-export const stoneInner = new MeshStandardMaterial({ color: '#9a8f80', roughness: 0.95, side: DoubleSide });
-export const stoneDark = new MeshStandardMaterial({ color: '#7d7366', roughness: 0.95 });
-export const shadowRecess = new MeshStandardMaterial({ color: '#2b2621', roughness: 1 });
-export const roofLead = new MeshStandardMaterial({ color: '#5d6670', roughness: 0.7, metalness: 0.3 });
+/** Build something the first time it's asked for, so each church only makes the materials it uses. */
+export function once<T>(make: () => T): () => T {
+  let value: T | undefined;
+  return () => (value ??= make());
+}
+
+// Shared by every church: furniture, metalwork and candles.
 export const oak = new MeshStandardMaterial({ color: '#4a3020', roughness: 0.8 });
-export const pewWood = new MeshStandardMaterial({ color: '#5b3a24', roughness: 0.75 });
+export const pewWood = once(
+  () => new MeshStandardMaterial({ color: '#6b4429', roughness: 0.6, map: tile(planksTexture('#7a4e2e', 3), 2) }),
+);
 export const iron = new MeshStandardMaterial({ color: '#2a2724', roughness: 0.5, metalness: 0.7 });
-export const gold = new MeshStandardMaterial({ color: '#c9a24a', roughness: 0.35, metalness: 0.9 });
-export const marble = new MeshStandardMaterial({ color: '#e8e2d6', roughness: 0.4 });
+export const gold = new MeshStandardMaterial({ color: '#d4aa4f', roughness: 0.28, metalness: 1, emissive: '#3a2808', emissiveIntensity: 0.6 });
+export const marble = new MeshStandardMaterial({ color: '#ece6da', roughness: 0.3 });
 export const iconPaint = new MeshStandardMaterial({ color: '#1f2c55', roughness: 0.8, emissive: '#1a1e33', emissiveIntensity: 0.4 });
+const icons = new Map<string, MeshStandardMaterial>();
+/** The painted icon above a candle stand; each stand gets its own, lit faintly so it reads in a dark chapel. */
+export function iconMaterial(standId: string) {
+  let m = icons.get(standId);
+  if (!m) {
+    let seed = 7;
+    for (const ch of standId) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+    const map = iconTexture(seed);
+    m = new MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.55, metalness: 0.2 });
+    icons.set(standId, m);
+  }
+  return m;
+}
+export const shadowRecess = new MeshStandardMaterial({ color: '#2b2621', roughness: 1 });
 
 export const wax = new MeshStandardMaterial({ color: '#f3ead8', roughness: 0.6, emissive: '#ffb46b', emissiveIntensity: 0.15 });
 export const tinCup = new MeshStandardMaterial({ color: '#b9bcc0', roughness: 0.3, metalness: 0.9, side: DoubleSide });
@@ -31,10 +49,5 @@ export const flameGlow = new SpriteMaterial({
   toneMapped: false,
 });
 export const bulb = new MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false });
-
-export const roseMaterials = [1, 2, 3].map(
-  (seed) => new MeshBasicMaterial({ map: roseTexture(seed), side: DoubleSide, toneMapped: false }),
-);
-export const lancetMaterials = [11, 12, 13, 14].map(
-  (seed) => new MeshBasicMaterial({ map: lancetTexture(seed), alphaTest: 0.5, side: DoubleSide, toneMapped: false }),
-);
+/** Clear glass with daylight behind it. */
+export const daylight = new MeshBasicMaterial({ color: '#fff4dc', toneMapped: false, side: DoubleSide });

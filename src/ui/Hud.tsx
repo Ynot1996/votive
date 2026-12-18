@@ -1,41 +1,68 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CANDLE_SIZES, CANDLE_SIZE_KEYS, STANDS, type CandleSize } from '../../shared/layout.ts';
+import { CANDLE_SIZES, CANDLE_SIZE_KEYS, formatPrice, type CandleSize } from '../../shared/layout.ts';
+import { account, refreshMyCandles } from '../account.ts';
+import { setMuted, sound } from '../audio.ts';
+import type { ChurchWorld } from '../churches/types.ts';
+import { goTo } from '../nav.ts';
 import { enterCathedral, leaveCathedral, lightCandle, net, serverNow } from '../net.ts';
-import { player, teleport, ui } from '../player.ts';
+import { isTouch, player, teleport, ui } from '../player.ts';
 import { useStore } from '../store.ts';
+import { cafeById } from '../town/cafes.ts';
 import { remaining } from '../world/Stands.tsx';
+import { AccountButton, AccountPanels } from './Account.tsx';
+import { CheckoutDialog, startCheckout } from './Checkout.tsx';
+import { CookingDialog } from './Cooking.tsx';
+import { formatDuration } from './format.ts';
+import { TouchControls } from './TouchControls.tsx';
 
 /** How long an admitted visitor has to walk through the doors before the place goes to the next in line. */
 const ADMIT_WINDOW_S = 90;
 
-export function Hud() {
+export function Hud({ world }: { world: ChurchWorld }) {
   return (
     <div className="hud">
-      <TopBar />
-      <StatusBar />
-      <LightDialog />
-      <CandleCard />
+      <TopBar world={world} />
+      <StatusBar world={world} />
+      <LightDialog world={world} />
+      <CandleCard world={world} />
       <Toasts />
       <Controls />
+      {isTouch && <TouchControls />}
+      <AccountPanels />
+      <CheckoutDialog />
+      <CookingDialog />
     </div>
   );
 }
 
-function TopBar() {
+function TopBar({ world }: { world: ChurchWorld }) {
   const { connected, inside, capacity, queued } = useStore(net, (s) => s);
+  const muted = useStore(sound, (s) => s.muted);
   return (
-    <header className="topbar panel">
-      <span className="brand">Votive</span>
-      <span className="divider" />
-      {connected ? (
-        <span className="occupancy">
-          <span className={inside >= capacity ? 'dot full' : 'dot'} />
-          {inside} / {capacity} inside
-          {queued > 0 && <span className="muted"> · {queued} waiting</span>}
-        </span>
-      ) : (
-        <span className="muted">Connecting…</span>
-      )}
+    <header className="topbar">
+      <div className="panel topbar-main">
+        <button className="brand" onClick={() => goTo(null)} title="Choose another church">
+          Votive
+        </button>
+        <span className="divider" />
+        <span className="church-name">{world.info.name}</span>
+        <span className="divider" />
+        {connected ? (
+          <span className="occupancy">
+            <span className={inside >= capacity ? 'dot full' : 'dot'} />
+            {inside} / {capacity} inside
+            {queued > 0 && <span className="muted"> · {queued} waiting</span>}
+          </span>
+        ) : (
+          <span className="muted">Connecting…</span>
+        )}
+      </div>
+      <div className="panel topbar-side">
+        <button className="ghost icon" onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Mute'} title={muted ? 'Turn sound on' : 'Mute'}>
+          {muted ? '🔇' : '🔊'}
+        </button>
+        <AccountButton />
+      </div>
     </header>
   );
 }
@@ -58,18 +85,22 @@ function useAdmitCountdown() {
   return left;
 }
 
-function StatusBar() {
+function StatusBar({ world }: { world: ChurchWorld }) {
   const { connected, state, position } = useStore(net, (s) => s);
-  const { zone, seat, nearStandId } = useStore(player, (s) => s);
+  const { zone, seat, nearStandId, nearSpotId } = useStore(player, (s) => s);
   const countdown = useAdmitCountdown();
   if (!connected) return null;
+  // In the town, the place you walk into is its chapel.
+  const isTown = Boolean(world.spots);
+  const name = isTown ? 'the chapel' : world.info.name;
+  const cafe = cafeById(nearSpotId);
 
   let body: ReactNode;
   if (state === 'queued') {
     body = (
       <>
         <p>
-          You are <strong>#{position}</strong> in line. The cathedral is full; please wait on the square.
+          You are <strong>#{position}</strong> in line. {name[0].toUpperCase() + name.slice(1)} is full; please wait outside.
         </p>
         <button className="ghost" onClick={leaveCathedral}>
           Leave the queue
@@ -77,40 +108,56 @@ function StatusBar() {
       </>
     );
   } else if (state === 'inside' && zone !== 'inside') {
+    body = <p>The doors are open for you. Walk through ({Math.max(0, countdown)}s).</p>;
+  } else if (state === 'outside' && cafe) {
     body = (
-      <p>
-        The doors are open for you. Walk through the central portal ({Math.max(0, countdown)}s).
-      </p>
+      <button className="primary" onClick={() => ui.set({ cafeId: cafe.id })}>
+        Cook at {cafe.name}
+      </button>
     );
   } else if (state === 'outside' && zone === 'portal') {
     body = (
       <button className="primary" onClick={enterCathedral}>
-        Enter the cathedral
+        Enter {name}
       </button>
     );
   } else if (state === 'outside') {
-    body = <p>Walk across the square to the central portal.</p>;
+    body = isTown ? <p>Visit a café counter to cook, or walk up the street to the chapel.</p> : <p>Walk up to the door of {name}.</p>;
   } else if (seat) {
     body = <p>You are seated. Move to stand up.</p>;
   } else if (nearStandId) {
-    body = <p>Click the candle stand to light a candle.</p>;
+    body = <p>{isTouch ? 'Tap' : 'Click'} the candle stand to light a candle.</p>;
   } else {
-    body = <p>Candles are lit in the side chapels. Click a pew to sit.</p>;
+    body = <p>Find a candle stand to light a candle.{world.pews.length > 0 && ` ${isTouch ? 'Tap' : 'Click'} a pew to sit.`}</p>;
   }
   return <div className="status panel">{body}</div>;
 }
 
-function LightDialog() {
+function LightDialog({ world }: { world: ChurchWorld }) {
   const standId = useStore(ui, (s) => s.standId);
   const nearStandId = useStore(player, (s) => s.nearStandId);
   const insideState = useStore(net, (s) => s.state === 'inside');
-  const [size, setSize] = useState<CandleSize>('medium');
+  const user = useStore(account, (s) => s.user);
+  const paymentsOn = useStore(account, (s) => Boolean(s.config?.stripePublishableKey));
+  const [size, setSize] = useState<CandleSize>('small');
   const [intention, setIntention] = useState('');
-  const stand = STANDS.find((s) => s.id === standId);
+  const stand = world.info.stands.find((s) => s.id === standId);
   if (!stand) return null;
 
   const close = () => ui.set({ standId: null });
   const tooFar = nearStandId !== stand.id;
+  const spec = CANDLE_SIZES[size];
+  const paid = spec.priceCents > 0;
+  const needsSignIn = paid && !user;
+  const blocked = tooFar || !insideState || (paid && !paymentsOn);
+
+  const submit = () => {
+    if (needsSignIn) return account.set({ panel: 'signin', error: null });
+    if (paid) void startCheckout({ church: world.info.id, standId: stand.id, size, intention });
+    else lightCandle(stand.id, size, intention);
+    setIntention('');
+    close();
+  };
 
   return (
     <div className="dialog-backdrop" onClick={close}>
@@ -119,9 +166,7 @@ function LightDialog() {
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
-          lightCandle(stand.id, size, intention);
-          setIntention('');
-          close();
+          submit();
         }}
       >
         <h2>{stand.name}</h2>
@@ -134,6 +179,7 @@ function LightDialog() {
                 <input type="radio" name="size" value={key} checked={size === key} onChange={() => setSize(key)} />
                 <span className={`swatch ${key}`} />
                 <strong>{s.label}</strong>
+                <span className="price">{formatPrice(s.priceCents)}</span>
                 <span className="muted">{s.blurb}</span>
               </label>
             );
@@ -150,13 +196,15 @@ function LightDialog() {
           />
         </label>
         {tooFar && <p className="warn">Walk up to the stand to light a candle.</p>}
-        {!insideState && <p className="warn">You need to be inside the cathedral.</p>}
+        {!insideState && <p className="warn">You need to be inside the church.</p>}
+        {paid && !paymentsOn && <p className="warn">Paid candles aren't available on this server yet.</p>}
+        {needsSignIn && !blocked && <p className="muted">Sign in to light a {spec.label.toLowerCase()}, so you can follow it as it burns.</p>}
         <div className="actions">
           <button type="button" className="ghost" onClick={close}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={tooFar || !insideState}>
-            Light the candle
+          <button type="submit" className="primary" disabled={blocked}>
+            {needsSignIn ? 'Sign in to continue' : paid ? `Continue to payment · ${formatPrice(spec.priceCents)}` : 'Light the candle'}
           </button>
         </div>
       </form>
@@ -164,20 +212,12 @@ function LightDialog() {
   );
 }
 
-export function formatDuration(ms: number) {
-  const mins = Math.max(0, Math.round(ms / 60000));
-  if (mins < 60) return `${mins} min`;
-  const h = Math.floor(mins / 60);
-  if (h < 48) return `${h} h ${mins % 60} min`;
-  return `${Math.floor(h / 24)} days ${h % 24} h`;
-}
-
-function CandleCard() {
+function CandleCard({ world }: { world: ChurchWorld }) {
   const candleId = useStore(ui, (s) => s.candleId);
   const candle = useStore(net, (s) => (candleId ? s.candles[candleId] : undefined));
   if (!candle) return null;
   const now = serverNow();
-  const stand = STANDS.find((s) => s.id === candle.standId);
+  const stand = world.info.stands.find((s) => s.id === candle.standId);
   return (
     <aside className="card panel">
       <button className="close" aria-label="Close" onClick={() => ui.set({ candleId: null })}>
@@ -200,8 +240,10 @@ function Toasts() {
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
     if (!lastLit) return;
-    setMsg(`Your ${CANDLE_SIZES[lastLit.size].label.toLowerCase()} is burning. It will last about ${CANDLE_SIZES[lastLit.size].hours} hours.`);
+    const spec = CANDLE_SIZES[lastLit.size];
+    setMsg(`Your ${spec.label.toLowerCase()} is burning. It will last about ${spec.hours} hours.`);
     net.set({ lastLit: null });
+    void refreshMyCandles();
   }, [lastLit]);
   useEffect(() => {
     if (!error) return;
@@ -220,7 +262,7 @@ function Controls() {
   const zone = useStore(player, (s) => s.zone);
   return (
     <div className="controls muted">
-      W A S D move · ← → turn · drag to look · Shift to walk faster
+      {isTouch ? 'Joystick to walk, push it all the way to hurry · drag to look' : 'W A S D move · ← → turn · drag to look · Shift to walk faster'}
       {zone !== 'square' && zone !== 'portal' && (
         <button className="link" onClick={() => (teleport.to = { x: 0, z: 4 })}>
           Back to the entrance

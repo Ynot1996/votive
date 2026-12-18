@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import type { Mesh, Object3D, Sprite } from 'three';
-import { CANDLE_SIZES, STANDS, STAND_ROWS, slotPosition, type Stand } from '../../shared/layout.ts';
+import { CANDLE_SIZES, STAND_ROWS, slotPosition, type Stand } from '../../shared/layout.ts';
 import type { Candle } from '../../shared/protocol.ts';
 import { net, serverNow } from '../net.ts';
 import { ui } from '../player.ts';
 import { useStore } from '../store.ts';
-import { flame, flameGlow, gold, iconPaint, iron, redGlass, tinCup, wax } from './materials.ts';
+import { flame, flameGlow, gold, iconMaterial, iron, redGlass, tinCup, wax } from './materials.ts';
 
 /** Re-render on an interval so candles visibly burn down. */
 function useServerNow(intervalMs: number) {
@@ -23,7 +23,7 @@ export function remaining(c: Candle, now: number) {
   return Math.min(1, Math.max(0, (c.expiresAt - now) / (c.expiresAt - c.litAt)));
 }
 
-export function Stands() {
+export function Stands({ stands }: { stands: Stand[] }) {
   const candles = useStore(net, (s) => s.candles);
   const now = useServerNow(5000);
   const byStand = useMemo(() => {
@@ -37,7 +37,7 @@ export function Stands() {
 
   return (
     <>
-      {STANDS.map((s) => (
+      {stands.map((s) => (
         <CandleStand key={s.id} stand={s} candles={byStand.get(s.id) ?? []} now={now} />
       ))}
     </>
@@ -59,7 +59,8 @@ function CandleStand({ stand, candles, now }: { stand: Stand; candles: Candle[];
     }
     ui.set({ standId: stand.id, candleId: null });
   };
-  const glow = Math.min(18, 1.5 + candles.length * 0.9);
+  // Even one tealight should visibly warm the stand; a full one glows like a hearth.
+  const glow = Math.min(18, 4 + candles.length * 0.8);
 
   return (
     <group position={[stand.x, 0, stand.z]} rotation-y={stand.rotY}>
@@ -100,7 +101,7 @@ function CandleStand({ stand, candles, now }: { stand: Stand; candles: Candle[];
         <mesh material={gold}>
           <boxGeometry args={[1.35, 1.95, 0.06]} />
         </mesh>
-        <mesh position={[0, 0, 0.035]} material={iconPaint}>
+        <mesh position={[0, 0, 0.035]} material={iconMaterial(stand.id)}>
           <planeGeometry args={[1.15, 1.75]} />
         </mesh>
       </group>
@@ -110,6 +111,9 @@ function CandleStand({ stand, candles, now }: { stand: Stand; candles: Candle[];
     </group>
   );
 }
+
+/** Width of the glow around each flame, in metres; wide enough to spot a single tealight from the aisle. */
+const HALO = 0.2;
 
 function CandleMesh({ candle, now }: { candle: Candle; now: number }) {
   const flameRef = useRef<Mesh>(null);
@@ -125,7 +129,7 @@ function CandleMesh({ candle, now }: { candle: Candle; now: number }) {
     const t = clock.elapsedTime * 9 + phase;
     const flicker = 1 + Math.sin(t) * 0.08 + Math.sin(t * 2.3) * 0.05;
     flameRef.current?.scale.set(1, 2.4 * flicker, 1);
-    haloRef.current?.scale.setScalar(0.11 * flicker);
+    haloRef.current?.scale.setScalar(HALO * flicker);
   });
 
   return (
@@ -144,9 +148,9 @@ function CandleMesh({ candle, now }: { candle: Candle; now: number }) {
         </mesh>
       )}
       <mesh ref={flameRef} position={[0, h + 0.016, 0]} scale={[1, 2.4, 1]} material={flame}>
-        <sphereGeometry args={[0.0065, 8, 8]} />
+        <sphereGeometry args={[0.008, 8, 8]} />
       </mesh>
-      <sprite ref={haloRef} position={[0, h + 0.02, 0]} material={flameGlow} scale={0.11} />
+      <sprite ref={haloRef} position={[0, h + 0.02, 0]} material={flameGlow} scale={HALO} />
     </group>
   );
 }

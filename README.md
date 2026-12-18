@@ -65,6 +65,18 @@ Inside, the server holds your place. Walk back out through the door and it goes 
 | Votive | 15 h | $2, signed in |
 | Pillar | 72 h | $5, signed in |
 
+## Deploying
+
+The site runs on an Oracle Cloud server at https://132-145-41-124.sslip.io, behind Caddy (HTTPS) with a systemd service that restarts it.
+
+- **Automatic:** every push to `main` runs `.github/workflows/deploy.yml`, which typechecks, builds and ships the app. A failed build deploys nothing. It uses the `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and `DEPLOY_HOST` repository secrets.
+- **By hand:** `deploy/deploy.sh ubuntu@<server-ip> <ssh-key>`.
+- **A new server:** copy `deploy/setup-server.sh` to it and run `bash setup-server.sh <domain>` once.
+
+The server keeps its own `data/` (the database) and `.env`; deploys never touch them.
+
+The earlier version with five churches to choose from is kept on the `cathedral` branch.
+
 ## Testing by hand
 
 In development, `window.votive` in the browser console exposes the stores, for example:
